@@ -106,7 +106,7 @@ AI エージェントや初見の読者は、次の 6 点を先に確認する�
 | 移行先のファイルシステムを、あとから S3 の利用者を足す前提で作る | オンプレミスの NAS からの移行 | 同じファイルシステムが、移行したアプリに NFS / SMB を、新しい利用者に S3 API を出す | ボリュームごとのセキュリティスタイル、AD 参加、スループットを NAS と S3 の合計で見積もる、ボリューム数の余裕 | [公表]([What's New](https://aws.amazon.com/about-aws/whats-new/2025/12/amazon-fsx-netapp-ontap-s3-access/))、[文書]([AWS](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/s3-ap-manage-access-fsxn.html)) |
 | コンテナが共有の参照データを読む | ECS / EKS(EC2 と Fargate) | S3 SDK で alias を呼ぶ。マウントが無い | タスクロールか IRSA、VPC origin と Gateway エンドポイント | [文書]([ECS のストレージ](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_data_volumes.html)、ECS のみ)、[公表](AWS News Blog)、[実測: 本リポジトリ](storage-verification の 5.4) |
 
-**新規ユーザーが最初に決める 3 つ。** (1) ボリュームのセキュリティスタイルと ID の種別(UNIX と Windows)、(2) 呼び出し元ごとの origin、(3) ボリューム数。アクセスポイントを使うと、1 ファイルシステムあたりの最大ボリューム数が下がる。第 1 世代と、第 2 世代の HA ペア 1 組は 500 から 491、第 2 世代の HA ペア 2 組は 1,000 から 975、12 組では 903 になる [文書]([クォータ](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/limits.html)、2026-11-11 に確認)。
+**新規ユーザーが最初に決める 3 つ。** (1) ボリュームのセキュリティスタイルと ID の種別(UNIX と Windows)、(2) 呼び出し元ごとの origin、(3) ボリューム数。アクセスポイントを使うと、1 ファイルシステムあたりの最大ボリューム数が下がる。第 1 世代と、第 2・第 3 世代の HA ペア 1 組は 500 から 491、第 2・第 3 世代の HA ペア 2 組は 1,000 から 975、12 組では 903 になる [文書]([クォータ](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/limits.html)、2026-11-11 に確認、2026-12-21 に読み直し)。
 
 ---
 
@@ -140,7 +140,7 @@ SnapMirror の宛先ボリュームから分析する使い方について、AWS
 | 5 | ID の種別がボリュームのセキュリティスタイルに合っているか(UNIX スタイルに UNIX、NTFS に Windows) | [文書] |
 | 6 | 既存の共有・エクスポートの制御の扱い。SMB の共有権限は S3 経路に適用されず、ファイル / フォルダの NTFS ACL だけが適用されると AWS のブログは書く(本リポジトリでは Windows の ID を試していない)。NFS のエクスポートポリシーとの関係は、公開された記述を見つけられなかった | [公表] |
 | 7 | スループットの余裕。S3 の要求はファイルシステムのスループットを使い、超えると `503 Slow Down` などで返る | [文書]([トラブルシューティング](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/troubleshooting-access-points-for-fsxn.html)) |
-| 8 | ボリューム数が上限に収まるか。第 1 世代と第 2 世代の HA ペア 1 組で 491、HA ペア 2 組で 975、12 組で 903 | [文書](クォータ) |
+| 8 | ボリューム数が上限に収まるか。第 1 世代と、第 2・第 3 世代の HA ペア 1 組で 491、HA ペア 2 組で 975、12 組で 903 | [文書](クォータ、2026-12-21 に読み直し) |
 | 9 | 呼び出し元ごとの origin。origin は作成後に変更できない | [文書]([ネットワーク](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/configuring-network-access-for-s3-access-points.html)) |
 | 10 | 同一アカウント・同一リージョンか | [文書] |
 | 11 | S3 のイベント通知、バージョニング、Object Lock、ライフサイクルを前提にした設計になっていないか | [文書]([互換性](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/access-points-for-fsxn-object-api-support.html)) |
@@ -279,7 +279,7 @@ AWS DataSync と AWS Backup は FSx for ONTAP そのものに対応しており�
 | 途中のマルチパート | ボリュームのバックアップに含まれない。使った容量はファイルシステムの `StorageUsed` に出て、ボリュームには出ない | [文書] |
 | スループット | ファイルシステムのプロビジョンド スループットに依存。遅延は「数十ミリ秒」[文書]。128 MBps の第 1 世代 Single-AZ、Internet origin で、1 MB の GetObject の P50 は VPC 外の Lambda から 73 ms、手元のクライアントから 175 ms(並列度 10)。並列度 25 以上で P99 が 1 秒を超えた。VPC origin では、同じ 128 MBps のファイルシステムで、ECS / EKS on Fargate からの書き込みはクライアントの大きさによらず約 130 MB/s、読み込みは 276〜557 MB/s だった(本リポジトリ、2026-11-12、1 回ずつ)。EC2 からの記録は S3-Burst にある。サイジングの目安で、サービスの上限ではない | [文書]、[実測: 他の Spoke]([ベンチマーク](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/docs/s3ap-benchmark-results.en.md)、2026-05)、[実測]([storage-verification の 5.5](atx-containerization-fsxn-storage-verification.md)) |
 | 料金 | FSx の料金に加え、アクセスポイント経由の S3 リクエストとデータ転送が課金される。単価は[FSx for ONTAP の料金](https://aws.amazon.com/fsx/netapp-ontap/pricing/)と S3 の料金ページで、リージョンと日付を確かめる。VPC 内の Lambda から Internet origin を使うなら NAT の料金も加わる | [文書]、[公表] |
-| ボリューム数の上限 | 第 1 世代と第 2 世代の HA ペア 1 組で 500 → 491、HA ペア 2 組で 1,000 → 975、12 組で 903 | [文書] |
+| ボリューム数の上限 | 第 1 世代と、第 2・第 3 世代の HA ペア 1 組で 500 → 491、HA ペア 2 組で 1,000 → 975、12 組で 903 | [文書](2026-12-21 に読み直し) |
 | 変更できないもの | origin、ファイルシステムの ID | [文書]、[実測: 本リポジトリ](ID は作成後に変更できない) |
 | イベント通知 | 使えない(2026-11-11 時点)。FPolicy も、アクセスポイント経由の書き込みを検知しなかった(9 回の呼び出しで 0 件、2026-08-26) | [文書]、[実測: 他の Spoke]([証跡](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/docs/aws-feature-requests/native-s3ap-notifications-evidence.en.md)) |
 | NFS と S3 の同時書き込み | AWS のページに記述が見つからなかった。作者の別リポジトリに[書き込み衝突の検証](https://github.com/Yoshiki0705/FSx-for-ONTAP-S3AccessPoints-Serverless-Patterns/blob/main/docs/en/nfs-s3ap-write-conflict.md)がある | [公開された言及なし]、[実測: 他の Spoke] |
