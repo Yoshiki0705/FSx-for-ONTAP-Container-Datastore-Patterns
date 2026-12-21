@@ -339,7 +339,7 @@ S3 で書いたものは、PutObject が返った時点で NFSv4.1 から見え�
 
 ## 9. 2026-10〜11 の EKS・コンテナ更新と本構成への影響
 
-**調査範囲**: 2026-11-10 に、EKS ユーザーガイドの Document history(2026-10-10 以降の項目)、AWS What's New 2 件(DRA、Gateway API)、各機能の公式ドキュメント、NetApp Trident 26.10 のリリースノートと要件ページを全文で読んだ。KubeCon North America 2026(11/9〜12)の発表は検索結果の要約しか見ておらず、本文は読んでいない [未測定]。EKS アドオンの版(9.3)、Nitro Sandbox と Trident の PV(9.1)、Auto Mode と Trident(9.2)は同日に ap-northeast-1 で実機を確かめた。2026-11-12 に、隔離 Pod からの S3 Access Points と iSCSI(9.1)、Auto Mode の Security Groups for Pods(9.5)を追加で確かめた。それ以外は [文書] で、本リポジトリで動かしたものは無い。
+**調査範囲**: 2026-11-10 に、EKS ユーザーガイドの Document history(2026-10-10 以降の項目)、AWS What's New 2 件(DRA、Gateway API)、各機能の公式ドキュメント、NetApp Trident 26.10 のリリースノートと要件ページを全文で読んだ。KubeCon North America 2026(11/9〜12、ソルトレイクシティ。[CNCF の発表](https://www.cncf.io/announcements/2026/08/10/cncf-reveals-kubecon-cloudnativecon-north-america-2026-schedule-adds-new-ai-inference-agentic-track/)、2026-12-21 に読み直し)での AWS の発表は検索結果の要約しか見ておらず、本文は読んでいない [未測定]。EKS アドオンの版(9.3)、Nitro Sandbox と Trident の PV(9.1)、Auto Mode と Trident(9.2)は同日に ap-northeast-1 で実機を確かめた。2026-11-12 に、隔離 Pod からの S3 Access Points と iSCSI(9.1)、Auto Mode の Security Groups for Pods(9.5)を追加で確かめた。それ以外は [文書] で、本リポジトリで動かしたものは無い。
 
 Trident のドライバ選択(`ontap-nas` と `ontap-san`、Windows の SMB PV は Windows ノードのみ)は Hub の[コンテナデータストア選定](https://github.com/Yoshiki0705/FSx-for-ONTAP-Adoption-Playbook/blob/main/docs/ja/reference/decision-trees/container-datastore-selection.md)にある。同ページは Nitro Sandbox、Auto Mode、Trident 26.10 を扱っていないため、本章はその差分である。 <!-- spoke-checked: ontap-nas -->
 
@@ -360,6 +360,8 @@ Pod ごとに専用の Nitro Sandbox(Firecracker の microVM)で動かす機能�
 - Amazon EBS CSI: ブロックデバイスとして Sandbox に接続する。`ReadWriteOncePod` を使い、1 つのボリュームを複数 Pod で共有できない。
 - Amazon EFS CSI(アドオン 3.5.0 以上): NFS のマウントと TLS の終端を Sandbox の内側で行う。
 - tmpfs を使う CSI ドライバ(Secrets Store、cert-manager)と、`emptyDir` / ConfigMap / Secret。
+
+AWS のブログ 2 本も、ストレージの扱いを書く(2026-12-21 に読み直し)。[Containers Blog](https://aws.amazon.com/blogs/containers/aws-nitro-sandboxes-hardware-enforced-workload-isolation-on-amazon-eks/) は、Pod Identity の認証情報、CSI のボリューム、VPC のネットワークが、通常の Pod と同じ方法で VM に渡されると書く。[Compute Blog](https://aws.amazon.com/blogs/compute/nitro-sandboxes-hardware-isolation-for-every-eks-pod-ecs-task-and-ec2-workload/) は、Sandbox が EC2 インスタンスと同じ方法でストレージを使うと書き、永続ボリュームは EBS、ネットワーク越しには S3 と EFS だと書く。どちらも、サードパーティの CSI ドライバの NFS には触れていない。
 
 **Trident(`csi.trident.netapp.io`)による NFS / iSCSI の PV は、このページに記載が無い。** 「サポートされない」とも書かれておらず、対応の有無は文書から判断できなかったため、実機で確かめた。
 
@@ -388,9 +390,9 @@ Pod ごとに専用の Nitro Sandbox(Firecracker の microVM)で動かす機能�
 | 隔離 Pod + IRSA | 成立。トークンファイルが Pod 内にあり、AssumeRoleWithWebIdentity で認証された |
 | 通常の Pod + Pod Identity / IRSA(対照) | どちらも成立。カーネルは 6.18.56 |
 
-文書は、隔離モードではサービスアカウントのトークンを Sandbox に複製しないと書き、Cedar ポリシーを付ける場合は IRSA に `--with-irsa` が要ると書く([Pod Identity and credentials](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-metadata-credentials.html))。ポリシーを付けない隔離 Pod では、この観測のとおり IRSA のトークンも届いた。ポリシーを付けた構成は試していない。
+文書は、Cedar ポリシーを付ける場合は IRSA に `--with-irsa`、Pod Identity に `--with-pod-identity` が要ると書き、ポリシーを付けない隔離 Pod には追加の設定が要らないと書く([Pod Identity and credentials](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-metadata-credentials.html)、2026-12-21 に読み直し)。隔離モードは Cedar ポリシーを必要とせず、ポリシーがない Sandbox は、すべてのコンテナと操作を許す緩い既定のポリシーで動くと書く([Run a pod in confidential mode](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-confidential-setup.html)、2026-12-21 に読み直し)。ポリシーを付けない隔離 Pod では、この観測のとおり IRSA のトークンも届いた。ポリシーを付けた構成は試していない。
 
-**隔離 Pod からのスループット**(5.5 と同じハーネス、8 MiB、並列 16、c5a.xlarge のノード、Pod は 2 vCPU / 4 GiB、1a)。Nitro Sandbox はネットワークを既定で 100 Mbps と 1,500 パケット/秒に絞り、ベンチマークの前に両方を上げるよう文書が書いている([Resource isolation and throttling](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-resource-isolation.html))。
+**隔離 Pod からのスループット**(5.5 と同じハーネス、8 MiB、並列 16、c5a.xlarge のノード、Pod は 2 vCPU / 4 GiB、1a)。Nitro Sandbox はネットワークを既定で 100 Mbps と 1,500 パケット/秒に絞り、ベンチマークの前に両方を上げるよう文書が書いている([Resource isolation and throttling](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing-resource-isolation.html))。制限を変える annotation は、`sandbox.amazonaws.com/ingress-bandwidth`、`sandbox.amazonaws.com/egress-bandwidth`、`sandbox.amazonaws.com/ingress-packets-per-second`、`sandbox.amazonaws.com/egress-packets-per-second` の 4 つで、既定は帯域が `100M`、パケット数が `1500` である(2026-12-21 に読み直し)。
 
 | 設定 | 書き込み(MB/s) | 読み込み(MB/s) |
 |---|---|---|
@@ -408,7 +410,7 @@ Pod ごとに専用の Nitro Sandbox(Firecracker の microVM)で動かす機能�
 | 通常の Pod が iSCSI の PVC(ext4)をマウント | 成立。multipath のデバイスとして見えた |
 | 隔離 Pod が iSCSI の PVC(ext4)をマウント | **成立**。Pod 内では virtio-blk の `/dev/vdd`(1 GiB)として見えた。隔離 Pod が書いたマーカーとファイルの sha256 を、Pod を消した後に通常の Pod から読み戻して一致した |
 | 隔離 Pod が iSCSI の PVC を `volumeMode: Block` で使う | **失敗**。`/dev/xvdp` は現れたが、デバイス番号がゲストのルートディスクの 5 MiB のパーティションと同じで、1 GiB のデバイスではなかった。書き込みは `Operation not permitted` |
-| NVMe/TCP のバックエンド | 作成できなかった(`no NVMe data LIFs found on SVM`)。FSx for ONTAP の NVMe/TCP は第 2 世代のファイルシステム(HA ペア 6 以下)が対象で([Provisioning NVMe/TCP for Linux](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/provision-nvme-linux.html))、今回のファイルシステムは第 1 世代である [未測定] |
+| NVMe/TCP のバックエンド | 作成できなかった(`no NVMe data LIFs found on SVM`)。FSx for ONTAP の NVMe/TCP は第 2 世代と第 3 世代のファイルシステム(HA ペア 6 以下)が対象で([Provisioning NVMe/TCP for Linux](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/provision-nvme-linux.html)、2026-12-21 に読み直し)、今回のファイルシステムは第 1 世代である [未測定] |
 
 したがって、ファイルシステムとしての iSCSI の PV は、カスタム AMI のノードの隔離 Pod に渡った。Trident の NFS の PV(上の表)とは結果が分かれた。Auto Mode のノードではこの構成は取れず、AMI の作成と更新が利用者の作業になる。raw の block は渡らなかった。1 回の観測で、AMI やランタイムの更新で変わりうる。
 
